@@ -1,0 +1,51 @@
+name: Validate Localization
+
+on:
+  pull_request:
+    paths:
+      - 'Loc/**'
+      - '.github/workflows/validate-loc.yml'
+      - '.github/scripts/validate-loc.mjs'
+  push:
+    branches:
+      - main
+    paths:
+      - 'Loc/**'
+      - '.github/workflows/validate-loc.yml'
+      - '.github/scripts/validate-loc.mjs'
+  workflow_dispatch:
+
+# Strictly read-only: this workflow only reports check status and summary.
+# It can never auto-merge, approve, close, or modify PRs.
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-loc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Loc catalogs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect changed files (PR only)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git -c core.quotepath=false diff --name-only "origin/${BASE_REF}...HEAD" > "${RUNNER_TEMP}/changed_files.txt"
+          echo "Changed files:"
+          cat "${RUNNER_TEMP}/changed_files.txt"
+
+      - name: Validate localization files
+        env:
+          CHANGED_FILES_FILE: ${{ github.event_name == 'pull_request' && format('{0}/changed_files.txt', runner.temp) || '' }}
+          PR_AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: node .github/scripts/validate-loc.mjs
